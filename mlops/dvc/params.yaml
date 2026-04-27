@@ -1,0 +1,31 @@
+# mlops/dvc/params.yaml
+# Parameters tracked by DVC for reproducibility.
+# Change these and run `dvc repro` to retrain.
+
+data:
+  source_url:    ""                 # remote URL or local path to raw dataset
+  dataset_name:  "dataset"
+  target_column: "target"
+  min_rows:      50
+  test_size:     0.2
+  random_state:  42
+
+model:
+  type:            "gradient_boosting"  # logistic_regression | gradient_boosting | svm
+  experiment_name: "agentic-ai-experiments"
+  test_size:       0.2
+
+  # Hyperparameters (passed as extra_model_params)
+  gradient_boosting:
+    n_estimators:     100
+    max_depth:        3
+    learning_rate:    0.1
+    subsample:        0.8
+
+  logistic_regression:
+    C:          1.0
+    max_iter:   1000
+    solver:     "lbfgs"
+
+evaluation:
+  pass_threshold: 0.6   # minimum primary metric to promote model to Staging

@@ -1,0 +1,54 @@
+# infra/docker/prometheus/prometheus.yml
+# Prometheus scrape configuration for the Agentic AI system.
+
+global:
+  scrape_interval:     15s
+  evaluation_interval: 15s
+  external_labels:
+    monitor: 'agentic-ai-monitor'
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+rule_files: []
+
+scrape_configs:
+  # ── FastAPI application ───────────────────────────────────
+  - job_name: 'fastapi'
+    static_configs:
+      - targets: ['api:8000']
+    metrics_path: '/metrics'
+    scrape_interval: 10s
+
+  # ── MLflow tracking server ────────────────────────────────
+  - job_name: 'mlflow'
+    static_configs:
+      - targets: ['mlflow:5000']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+  # ── Prefect server ────────────────────────────────────────
+  - job_name: 'prefect'
+    static_configs:
+      - targets: ['prefect:4200']
+    metrics_path: '/metrics'
+    scrape_interval: 30s
+
+  # ── Redis exporter ────────────────────────────────────────
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis-exporter:9121']
+    scrape_interval: 15s
+
+  # ── PostgreSQL exporter ───────────────────────────────────
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+    scrape_interval: 15s
+
+  # ── Prometheus self-monitoring ────────────────────────────
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']

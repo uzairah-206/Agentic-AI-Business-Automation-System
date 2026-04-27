@@ -1,0 +1,14 @@
+# mlops/dvc/.dvc_config
+# DVC remote storage configuration.
+# Copy this to .dvc/config (at project root) and adjust for your environment.
+
+[core]
+    remote = local_remote   # switch to 's3_remote' for production
+
+[remote "local_remote"]
+    url = /tmp/dvc-store     # local path for development
+
+[remote "s3_remote"]
+    url = s3://your-bucket/dvc-store
+    # AWS credentials are read from ~/.aws/credentials or env vars:
+    #   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION

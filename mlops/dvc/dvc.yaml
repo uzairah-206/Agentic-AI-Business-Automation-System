@@ -1,0 +1,103 @@
+# mlops/dvc/dvc.yaml
+# DVC pipeline stages for dataset versioning and reproducibility.
+# Run with: dvc repro
+# Push data to remote: dvc push
+
+stages:
+  # ── Stage 1: Fetch raw data ─────────────────────────────────
+  fetch_data:
+    cmd: python mlops/dvc/scripts/fetch_data.py
+    deps:
+      - mlops/dvc/scripts/fetch_data.py
+    params:
+      - mlops/dvc/params.yaml:
+          - data.source_url
+          - data.dataset_name
+    outs:
+      - data/raw:
+          cache: true
+          persist: false
+
+  # ── Stage 2: Validate ───────────────────────────────────────
+  validate_data:
+    cmd: python mlops/dvc/scripts/validate_data.py
+    deps:
+      - data/raw
+      - mlops/dvc/scripts/validate_data.py
+    params:
+      - mlops/dvc/params.yaml:
+          - data.target_column
+          - data.min_rows
+    outs:
+      - data/validated:
+          cache: true
+
+  # ── Stage 3: Preprocess ─────────────────────────────────────
+  preprocess:
+    cmd: >
+      python -c "
+      from backend.app.pipelines.preprocess import preprocess_data;
+      import json, sys;
+      meta = json.load(open('data/ingestion_meta.json'));
+      result = preprocess_data.fn(meta, target_column='${data.target_column}');
+      json.dump(result, open('data/preprocessing_meta.json','w'))
+      "
+    deps:
+      - data/validated
+      - backend/app/pipelines/preprocess.py
+    params:
+      - mlops/dvc/params.yaml:
+          - data.target_column
+          - model.test_size
+    outs:
+      - data/processed:
+          cache: true
+      - data/artifacts:
+          cache: true
+
+  # ── Stage 4: Train ──────────────────────────────────────────
+  train:
+    cmd: >
+      python -c "
+      from backend.app.pipelines.train import train_model;
+      import json;
+      meta = json.load(open('data/preprocessing_meta.json'));
+      result = train_model.fn(meta, model_type='${model.type}');
+      json.dump(result, open('data/training_meta.json','w'))
+      "
+    deps:
+      - data/processed
+      - backend/app/pipelines/train.py
+    params:
+      - mlops/dvc/params.yaml:
+          - model.type
+          - model.experiment_name
+    outs:
+      - models:
+          cache: true
+    metrics:
+      - data/train_metrics.json:
+          cache: false
+
+  # ── Stage 5: Evaluate ───────────────────────────────────────
+  evaluate:
+    cmd: >
+      python -c "
+      from backend.app.pipelines.evaluate import evaluate_model;
+      import json;
+      train_meta = json.load(open('data/training_meta.json'));
+      prep_meta  = json.load(open('data/preprocessing_meta.json'));
+      result = evaluate_model.fn(train_meta, prep_meta);
+      json.dump(result['metrics'], open('data/eval_metrics.json','w'))
+      "
+    deps:
+      - models
+      - data/processed
+      - backend/app/pipelines/evaluate.py
+    metrics:
+      - data/eval_metrics.json:
+          cache: false
+    plots:
+      - data/artifacts/confusion_matrix.json:
+          x: actual
+          y: predicted

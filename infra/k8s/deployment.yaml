@@ -1,0 +1,256 @@
+# infra/k8s/deployment.yaml
+# Production Kubernetes manifests for the Agentic AI API.
+# Apply with: kubectl apply -f infra/k8s/
+
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agentic-ai
+  labels:
+    app.kubernetes.io/name: agentic-ai
+
+---
+# ── Secret (use kubectl create secret or Sealed Secrets in production) ──
+apiVersion: v1
+kind: Secret
+metadata:
+  name: agentic-secrets
+  namespace: agentic-ai
+type: Opaque
+stringData:
+  SECRET_KEY: "CHANGE_ME_IN_PRODUCTION"
+  OPENAI_API_KEY: "sk-CHANGE_ME"
+  POSTGRES_PASSWORD: "CHANGE_ME_DB_PASSWORD"
+  REDIS_PASSWORD: "CHANGE_ME_REDIS_PASSWORD"
+
+---
+# ── ConfigMap ────────────────────────────────────────────────
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agentic-config
+  namespace: agentic-ai
+data:
+  APP_ENV: "production"
+  APP_NAME: "agentic-ai-system"
+  APP_VERSION: "1.0.0"
+  DEBUG: "false"
+  API_HOST: "0.0.0.0"
+  API_PORT: "8000"
+  LOG_LEVEL: "INFO"
+  LOG_FORMAT: "json"
+  LLM_MODEL: "gpt-4o-mini"
+  POSTGRES_HOST: "postgres-service"
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: "agentic_db"
+  POSTGRES_USER: "agentic_user"
+  REDIS_HOST: "redis-service"
+  REDIS_PORT: "6379"
+  MLFLOW_TRACKING_URI: "http://mlflow-service:5000"
+  PREFECT_API_URL: "http://prefect-service:4200/api"
+  EMBEDDING_MODEL: "sentence-transformers/all-MiniLM-L6-v2"
+  AGENT_MAX_ITERATIONS: "10"
+
+---
+# ── API Deployment ────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agentic-api
+  namespace: agentic-ai
+  labels:
+    app: agentic-api
+    version: "1.0.0"
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: agentic-api
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: agentic-api
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        fsGroup: 1001
+      containers:
+        - name: api
+          image: your-registry/agentic-ai:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+              name: http
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: agentic-config
+          env:
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: agentic-secrets
+                  key: SECRET_KEY
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: agentic-secrets
+                  key: OPENAI_API_KEY
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: agentic-secrets
+                  key: POSTGRES_PASSWORD
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: agentic-secrets
+                  key: REDIS_PASSWORD
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              cpu: "2000m"
+              memory: "2Gi"
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - name: uploads
+              mountPath: /app/data/uploads
+            - name: models
+              mountPath: /app/models
+      volumes:
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: uploads-pvc
+        - name: models
+          persistentVolumeClaim:
+            claimName: models-pvc
+
+---
+# ── API Service ───────────────────────────────────────────────
+apiVersion: v1
+kind: Service
+metadata:
+  name: agentic-api-service
+  namespace: agentic-ai
+spec:
+  selector:
+    app: agentic-api
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 8000
+      name: http
+  type: ClusterIP
+
+---
+# ── Horizontal Pod Autoscaler ─────────────────────────────────
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: agentic-api-hpa
+  namespace: agentic-ai
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: agentic-api
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+
+---
+# ── Ingress ───────────────────────────────────────────────────
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: agentic-ingress
+  namespace: agentic-ai
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - api.yourdomain.com
+      secretName: agentic-ai-tls
+  rules:
+    - host: api.yourdomain.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: agentic-api-service
+                port:
+                  number: 80
+
+---
+# ── Persistent Volume Claims ──────────────────────────────────
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: uploads-pvc
+  namespace: agentic-ai
+spec:
+  accessModes: [ReadWriteMany]
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: standard
+
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: models-pvc
+  namespace: agentic-ai
+spec:
+  accessModes: [ReadWriteMany]
+  resources:
+    requests:
+      storage: 5Gi
+  storageClassName: standard

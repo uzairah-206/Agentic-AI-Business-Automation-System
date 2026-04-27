@@ -1,0 +1,88 @@
+# ── Python ────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# ── Virtual environments ──────────────────────────────────────
+.env
+.venv
+env/
+venv/
+ENV/
+
+# ── Testing & Coverage ────────────────────────────────────────
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+.tox/
+nosetests.xml
+
+# ── IDEs ──────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# ── Docker ────────────────────────────────────────────────────
+docker-compose.override.yml
+
+# ── Data & Models ─────────────────────────────────────────────
+data/raw/
+data/processed/
+data/uploads/
+data/artifacts/
+data/faiss_index/
+models/
+mlruns/
+*.pkl
+*.h5
+*.pt
+*.pth
+
+# ── DVC ───────────────────────────────────────────────────────
+.dvc/cache/
+.dvc/tmp/
+*.dvc
+!.dvc/.gitignore
+
+# ── MLflow ────────────────────────────────────────────────────
+mlruns/
+mlartifacts/
+
+# ── Secrets ───────────────────────────────────────────────────
+.env
+*.pem
+*.key
+secrets/
+
+# ── Logs ──────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── Alembic ───────────────────────────────────────────────────
+backend/app/db/migrations/versions/
+
+# ── Misc ──────────────────────────────────────────────────────
+.mypy_cache/
+.ruff_cache/
+*.tmp
+*.bak
